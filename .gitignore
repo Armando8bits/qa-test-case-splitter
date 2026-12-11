@@ -1,0 +1,15 @@
+# Artefactos generados y logs
+output/
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / SO
+.idea/
+.DS_Store
+Thumbs.db

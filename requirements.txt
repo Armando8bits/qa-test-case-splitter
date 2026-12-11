@@ -1,0 +1,5 @@
+# Generador de Artefactos QA (modo CLI y modo gráfico)
+#
+# Requiere Python 3.10 o superior.
+# No tiene dependencias externas: usa únicamente la librería estándar,
+# por lo que no hace falta ejecutar "pip install".

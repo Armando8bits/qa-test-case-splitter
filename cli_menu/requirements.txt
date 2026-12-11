@@ -1,0 +1,1 @@
+# Esta version CLI no requiere dependencias externas.

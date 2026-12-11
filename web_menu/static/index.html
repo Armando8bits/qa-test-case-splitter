@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generador de Artefactos QA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Generador de Artefactos QA</h1>
+        <p class="muted">Carga el archivo QA-CASOS-PARSEADOS y genera colecciones Postman y documentación.</p>
+      </div>
+      <button id="close" class="ghost" type="button">Cerrar</button>
+    </header>
+
+    <div id="msg" role="status" hidden></div>
+
+    <section class="card">
+      <div class="grid2">
+        <label class="drop">
+          <span>Archivo JSON de casos</span>
+          <input id="json" type="file" accept=".json">
+        </label>
+        <label class="drop">
+          <span>Archivo .proto (obligatorio)</span>
+          <input id="proto" type="file" accept=".proto">
+        </label>
+      </div>
+    </section>
+
+    <section id="summary" class="card" hidden>
+      <h2>Resumen del archivo</h2>
+      <dl id="summary-list"></dl>
+    </section>
+
+    <section id="testers" class="card" hidden>
+      <h2>Distribución por tester</h2>
+      <p class="muted">Los casos se dividen de forma secuencial y lo más equitativa posible.</p>
+      <label class="inline">Número de testers
+        <input id="count" type="number" min="1" value="1">
+      </label>
+      <div id="names" class="grid3"></div>
+      <button id="generate" class="primary" type="button">Generar artefactos</button>
+    </section>
+
+    <section id="result" class="card" hidden>
+      <h2>Distribución generada</h2>
+      <table>
+        <thead><tr><th>Tester</th><th>Casos</th><th>Primero</th><th>Último</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <h2>Descargas</h2>
+      <div id="downloads" class="grid2"></div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

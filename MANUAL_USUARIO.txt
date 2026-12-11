@@ -1,0 +1,331 @@
+================================================================================
+                    MANUAL DE USUARIO
+              GENERADOR DE ARTEFACTOS QA (modo grafico y modo CLI)
+================================================================================
+
+Version del documento: 2.0
+
+
+--------------------------------------------------------------------------------
+1. QUE ES ESTA APLICACION
+--------------------------------------------------------------------------------
+
+Permite cargar un archivo JSON de casos de prueba (generado por el proveedor,
+normalmente llamado "QA-CASOS-PARSEADOS.json") junto con el archivo .proto del
+servicio gRPC, repartir los casos entre varios testers y generar
+automaticamente los artefactos listos para usar:
+
+  1. Coleccion Postman REST      -> postman_collection.json
+  2. Distribucion de ejecucion   -> distribucion_ejecucion_por_tester.zip
+  3. Comandos gRPC               -> comandos_grpcurl_por_tester.zip
+  4. Casos detallados            -> casos_detallados_por_tester.zip
+
+El archivo cargado puede tener otro nombre, siempre que respete la misma
+estructura interna (secciones "metadata" y "casos_prueba").
+
+Se puede usar de dos formas, con exactamente el mismo resultado:
+
+  - MODO GRAFICO: una pagina en tu navegador (secciones 3 a 5).
+  - MODO CLI: por consola (seccion 6).
+
+
+--------------------------------------------------------------------------------
+2. REQUISITOS PREVIOS
+--------------------------------------------------------------------------------
+
+  - Tener Python instalado (version 3.10 o superior).
+  - NO hay que instalar ninguna libreria adicional.
+  - Contar con el archivo JSON de casos de prueba a procesar.
+  - Contar con el archivo .proto correspondiente al servicio gRPC.
+
+Las carpetas "cli_menu" y "web_menu" deben estar juntas, porque el modo
+grafico usa la logica que vive dentro de "cli_menu".
+
+
+--------------------------------------------------------------------------------
+3. MODO GRAFICO: COMO INICIARLO
+--------------------------------------------------------------------------------
+
+1. Abrir una terminal (PowerShell) en la carpeta del proyecto.
+
+2. Ejecutar:
+
+     python web_menu/main.py
+
+   (Si "python" no funciona en tu equipo, usar "py".)
+
+3. Se abrira automaticamente el navegador con la aplicacion, en una direccion
+   como:
+
+     http://127.0.0.1:47831/
+
+   El puerto 47831 se eligio a proposito por ser poco comun. Si estuviera
+   ocupado, la aplicacion usa el siguiente libre y muestra la direccion
+   exacta en la terminal.
+
+4. Para terminar, usar el boton "Cerrar" de la pagina, o volver a la terminal
+   y presionar Ctrl + C.
+
+Opciones (opcionales):
+
+     python web_menu/main.py --port 50000        usar otro puerto
+     python web_menu/main.py --no-browser        no abrir el navegador solo
+
+
+--------------------------------------------------------------------------------
+4. MODO GRAFICO: FLUJO DE USO PASO A PASO
+--------------------------------------------------------------------------------
+
+PASO 1 - Cargar los archivos requeridos
+----------------------------------------
+  La pantalla muestra dos recuadros de carga lado a lado:
+
+  Izquierda - Archivo JSON de casos:
+    - Hacer clic y seleccionar el JSON (por ejemplo "QA-CASOS-PARSEADOS.json").
+
+  Derecha - Archivo .proto (OBLIGATORIO):
+    - Hacer clic y seleccionar el .proto del servicio gRPC (por ejemplo
+      "deposito_service.proto").
+
+  IMPORTANTE: Ambos archivos son obligatorios. La aplicacion no avanza hasta
+  que esten los dos. De el .proto solo se usa su NOMBRE, para escribir
+  correctamente los comandos grpcurl.
+
+  Al cargar ambos, la aplicacion valida el JSON automaticamente.
+
+PASO 2 - Revisar las validaciones
+-----------------------------------
+  Si hay un problema, aparece un mensaje en rojo con la causa exacta. Los
+  casos controlados son:
+
+    - Falta alguno de los dos archivos.
+    - Archivo vacio.
+    - JSON con formato invalido (se indica linea y columna del error).
+    - Falta la seccion "metadata" o le faltan campos obligatorios.
+    - Falta la seccion "casos_prueba" o esta vacia.
+    - Algun caso no tiene los campos "id" y "nombre".
+
+  Si todo es correcto, aparece un mensaje en verde.
+
+PASO 3 - Revisar el resumen
+-----------------------------
+  Se muestra un panel con: SP objetivo, base de datos, endpoint REST, host
+  gRPC, total de casos y de grupos, URL base, metodo gRPC, archivo .proto,
+  microservicio y fecha de generacion del archivo original.
+
+PASO 4 - Configurar la distribucion por tester
+-------------------------------------------------
+  Indicar:
+
+    - Numero de testers que participaran (minimo 1, maximo el total de casos).
+    - Nombre de cada tester (aparece un campo por cada uno; por defecto
+      "Tester 1", "Tester 2", etc.).
+
+  Los casos se dividen de forma SECUENCIAL y lo mas equitativa posible (por
+  ejemplo, 58 casos entre 5 testers se reparten como 12, 12, 12, 11 y 11).
+  La division NO se hace por "grupo" o escenario funcional, sino por el
+  orden en que aparecen los casos en el archivo original.
+
+  Cada tester recibe exactamente el mismo bloque de casos en los cuatro
+  artefactos.
+
+  Si algun nombre queda vacio o repetido, se muestra un error y no se
+  generan los artefactos.
+
+PASO 5 - Generar los artefactos
+---------------------------------
+  - Hacer clic en "Generar artefactos".
+  - Al terminar aparece un mensaje de exito y una tabla con la distribucion
+    (tester, casos asignados, primer y ultimo caso).
+
+PASO 6 - Descargar los artefactos
+------------------------------------
+  Aparecen cuatro botones de descarga, uno por artefacto:
+
+    - Descargar Coleccion REST (Postman)   -> postman_collection.json
+    - Descargar Distribucion TXT (ZIP)     -> distribucion_ejecucion_por_tester.zip
+    - Descargar Comandos gRPC (ZIP)        -> comandos_grpcurl_por_tester.zip
+    - Descargar Casos detallados (ZIP)     -> casos_detallados_por_tester.zip
+
+  Cada archivo se guarda en la carpeta de descargas del navegador.
+
+  IMPORTANTE: en el modo grafico los archivos NO se guardan en el proyecto.
+  Si cierras la pagina o la aplicacion sin descargarlos, hay que volver a
+  generarlos.
+
+Para procesar otro archivo, basta con volver a elegir el JSON o el .proto y
+generar de nuevo.
+
+
+--------------------------------------------------------------------------------
+5. SEGURIDAD DEL MODO GRAFICO
+--------------------------------------------------------------------------------
+
+  - La aplicacion solo es accesible desde TU equipo (127.0.0.1).
+  - Rechaza peticiones que no vengan de la propia pagina.
+  - No guarda datos ni archivos. Al cerrarla no queda nada en ejecucion.
+
+
+--------------------------------------------------------------------------------
+6. MODO CLI (CONSOLA)
+--------------------------------------------------------------------------------
+
+6.1 Modo interactivo (con menu)
+---------------------------------
+  En la terminal, desde la carpeta del proyecto:
+
+     python cli_menu/main.py
+
+  Se muestra el menu:
+
+     1) Cargar y validar JSON + .proto
+     2) Configurar testers
+     3) Generar artefactos
+     4) Ver resumen actual
+     5) Salir
+
+  Seguir el orden 1, 2 y 3. Las rutas de los archivos se pueden escribir con
+  o sin comillas.
+
+6.2 Modo no interactivo (una sola linea)
+-------------------------------------------
+     python cli_menu/main.py --json "C:\ruta\QA-CASOS-PARSEADOS.json" --proto "C:\ruta\servicio.proto" --testers "Ana,Beto,Carlos"
+
+  Los tres parametros son obligatorios:
+    --json      ruta del archivo JSON
+    --proto     ruta del archivo .proto
+    --testers   nombres separados por comas, sin repetir
+
+  Si la ruta tiene espacios, ponerla entre comillas dobles.
+  Es ideal para scripts .bat o automatizaciones.
+
+6.3 Donde quedan los archivos
+-------------------------------
+  El modo CLI guarda los cuatro artefactos en la carpeta:
+
+     output\   (en la raiz del proyecto)
+
+  (El modo grafico, en cambio, los entrega por descarga del navegador.)
+
+
+--------------------------------------------------------------------------------
+7. DESCRIPCION DE LOS ARTEFACTOS GENERADOS
+--------------------------------------------------------------------------------
+
+7.1 postman_collection.json
+----------------------------
+  Coleccion Postman version 2.1 lista para importar. Contiene UNA CARPETA
+  POR CADA TESTER, y dentro de cada carpeta, un request POST por cada caso
+  que le fue asignado. El nombre de cada request sigue el formato:
+
+     [ID] - [Nombre del caso]
+
+  Ejemplo: "TC01 - Control ND/NC deshabilitado"
+
+  El cuerpo (body) de cada request corresponde al "payload_rest" del caso.
+
+7.2 distribucion_ejecucion_por_tester.zip
+--------------------------------------------
+  Archivo comprimido con UN ARCHIVO .TXT POR CADA TESTER (con el nombre del
+  tester como nombre de archivo). Cada .txt incluye, para cada caso
+  asignado, unicamente:
+
+     - Precondiciones (SQL)
+     - Ejecucion del SP (sentencia SQL ejecutada)
+     - Postcondiciones (SQL)
+
+  Es el insumo que cada tester necesita para preparar y verificar el
+  entorno antes y despues de ejecutar sus casos.
+
+7.3 comandos_grpcurl_por_tester.zip
+-------------------------------------
+  Archivo comprimido organizado en CARPETAS POR TESTER. Dentro de cada
+  carpeta hay UN SOLO ARCHIVO llamado "comandos_grpcurl.txt" con TODOS los
+  comandos grpcurl de los casos de ese tester.
+
+  Cada comando esta en una sola linea, listo para copiar y pegar:
+
+    grpcurl -insecure -emit-defaults -import-path ./ -proto [archivo.proto] -d '{...}' [host:puerto] [servicio/metodo]
+
+  Cada caso incluye:
+     - Encabezado con ID y nombre del caso
+     - Comando grpcurl completo
+     - Respuesta esperada (grpc_output) como referencia
+
+  El .proto usado en el comando lleva el mismo nombre que el que cargaste.
+
+7.4 casos_detallados_por_tester.zip
+-------------------------------------
+  Archivo comprimido organizado en CARPETAS POR TESTER. Dentro de cada
+  carpeta hay UN ARCHIVO .TXT POR CADA CASO DE PRUEBA, con tres secciones:
+
+     1. Ejecucion Sybase
+        - Precondiciones SQL
+        - Ejecucion del SP
+        - Postcondiciones SQL
+
+     2. Ejecucion Rest
+        - Endpoint completo
+        - Payload REST
+        - Resultado esperado
+
+     3. Ejecucion GRPC
+        - Comando grpcurl completo
+        - Respuesta esperada
+
+  Cada seccion esta separada por 6 lineas en blanco para mayor legibilidad.
+
+  Formato del nombre de archivo:
+     TC15 - Precedencia ahorros sobre virtual cuando cuenta existe.txt
+
+  Ideal para documentacion completa, o para testers que quieren ver toda la
+  informacion de un caso en un solo archivo.
+
+
+--------------------------------------------------------------------------------
+8. PREGUNTAS FRECUENTES
+--------------------------------------------------------------------------------
+
+P: Cargue un archivo con otro nombre, funciona igual?
+R: Si. El nombre del JSON no importa, solo su estructura interna.
+
+P: Que pasa si cargo un .proto incorrecto?
+R: Los comandos grpcurl se generan con el NOMBRE del .proto que cargaste, pero
+   pueden fallar al ejecutarse si no corresponde al servicio. Asegurate de
+   usar el .proto correcto.
+
+P: La pagina no abre sola.
+R: Revisar en la terminal la direccion que muestra la aplicacion y abrirla a
+   mano en el navegador. Tambien se puede iniciar sin navegador automatico
+   con --no-browser.
+
+P: El puerto 47831 esta ocupado por otro programa.
+R: No hay que hacer nada: la aplicacion usa el siguiente puerto libre y lo
+   indica en la terminal. Tambien se puede elegir uno con --port.
+
+P: Cerre la pestana y la terminal sigue abierta.
+R: Cerrar la pestana no detiene la aplicacion. Detenerla con Ctrl + C en la
+   terminal, o con el boton "Cerrar" de la pagina antes de salir.
+
+P: Donde quedan los archivos en el modo grafico?
+R: En la carpeta de descargas del navegador. No se guardan en el proyecto.
+
+P: Donde quedan los registros de lo que hizo la aplicacion?
+R: En "logs\app_cli.log" (carga de archivos, validaciones, generacion y
+   errores). Lo usan los dos modos.
+
+P: Que hago si aparece un error inesperado?
+R: Revisar el mensaje en pantalla y, si hace falta, el archivo
+   "logs\app_cli.log" para mas detalle tecnico.
+
+
+--------------------------------------------------------------------------------
+9. SOPORTE
+--------------------------------------------------------------------------------
+
+Ante cualquier duda o comportamiento inesperado, revisar el archivo
+"logs\app_cli.log", que contiene el detalle tecnico de cada operacion.
+
+================================================================================
+                          FIN DEL MANUAL
+================================================================================

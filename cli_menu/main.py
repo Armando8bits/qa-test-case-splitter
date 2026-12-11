@@ -1,0 +1,287 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import List, Optional
+
+from qa_cli import (
+    ArtifactManager,
+    GeneratedArtifacts,
+    InvalidTesterAssignmentError,
+    JsonParser,
+    ParsedData,
+    QaArtifactError,
+    TesterAssigner,
+    TesterAssignment,
+)
+from qa_cli.logger_config import get_logger
+
+logger = get_logger("qa_cli.main")
+
+BASE_DIR = Path(__file__).resolve().parent
+OUTPUT_DIR = BASE_DIR.parent / "output"  # en la raíz del proyecto
+
+
+class CliState:
+    def __init__(self) -> None:
+        self.parsed_data: Optional[ParsedData] = None
+        self.tester_names: List[str] = []
+        self.assignments: Optional[List[TesterAssignment]] = None
+        self.artifacts: Optional[GeneratedArtifacts] = None
+        self.json_filename: Optional[str] = None
+        self.proto_filename: Optional[str] = None
+
+
+def _print_header() -> None:
+    print("=" * 72)
+    print("Generador de Artefactos QA - CLI")
+    print("=" * 72)
+    print("Esta version no requiere Streamlit y usa solo la consola.")
+    print("")
+
+
+def _print_menu() -> None:
+    print("\nMenu principal")
+    print("1) Cargar y validar JSON + .proto")
+    print("2) Configurar testers")
+    print("3) Generar artefactos")
+    print("4) Ver resumen actual")
+    print("5) Salir")
+
+
+def _read_option() -> str:
+    return input("Selecciona una opcion [1-5]: ").strip()
+
+
+def _load_files(state: CliState) -> None:
+    json_path_text = input("Ruta del archivo JSON: ").strip().strip('"')
+    proto_path_text = input("Ruta del archivo .proto: ").strip().strip('"')
+    json_path = Path(json_path_text)
+    proto_path = Path(proto_path_text)
+
+    if not json_path.exists() or not json_path.is_file():
+        print("ERROR: El archivo JSON no existe.")
+        return
+    if not proto_path.exists() or not proto_path.is_file():
+        print("ERROR: El archivo .proto no existe.")
+        return
+
+    try:
+        raw_content = json_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        print("ERROR: El archivo JSON no tiene codificacion UTF-8 valida.")
+        return
+    except OSError as exc:
+        print(f"ERROR: No se pudo leer el JSON: {exc}")
+        return
+
+    try:
+        parsed_data = JsonParser().parse(raw_content, proto_path.name)
+    except QaArtifactError as exc:
+        print(f"ERROR: {exc}")
+        logger.error("Error validando archivo: %s", exc)
+        return
+
+    state.parsed_data = parsed_data
+    state.json_filename = json_path.name
+    state.proto_filename = proto_path.name
+    state.tester_names = []
+    state.assignments = None
+    state.artifacts = None
+    print(f"OK: Archivo '{json_path.name}' validado correctamente.")
+
+
+def _configure_testers(state: CliState) -> None:
+    if state.parsed_data is None:
+        print("Primero debes cargar JSON + .proto.")
+        return
+
+    total_cases = len(state.parsed_data.test_cases)
+    count_raw = input(f"Numero de testers [1-{total_cases}]: ").strip()
+    try:
+        count = int(count_raw)
+    except ValueError:
+        print("ERROR: Debes ingresar un numero entero.")
+        return
+
+    if count < 1 or count > total_cases:
+        print("ERROR: Numero de testers fuera de rango.")
+        return
+
+    tester_names: List[str] = []
+    for index in range(count):
+        name = input(f"Nombre tester {index + 1}: ").strip()
+        tester_names.append(name)
+
+    if any(not name for name in tester_names):
+        print("ERROR: Todos los testers deben tener nombre.")
+        return
+    if len(set(tester_names)) != len(tester_names):
+        print("ERROR: Los nombres de testers deben ser unicos.")
+        return
+
+    state.tester_names = tester_names
+    state.assignments = None
+    state.artifacts = None
+    print("OK: Testers configurados.")
+
+
+def _generate_artifacts(state: CliState) -> None:
+    if state.parsed_data is None:
+        print("Primero debes cargar JSON + .proto.")
+        return
+    if not state.tester_names:
+        print("Primero debes configurar testers.")
+        return
+
+    try:
+        assignments = TesterAssigner().assign(state.parsed_data.test_cases, state.tester_names)
+        manager = ArtifactManager(output_dir=OUTPUT_DIR)
+        artifacts = manager.generate(state.parsed_data, assignments)
+    except InvalidTesterAssignmentError as exc:
+        print(f"ERROR: {exc}")
+        logger.error("Error de asignacion: %s", exc)
+        return
+    except OSError as exc:
+        print(f"ERROR: No se pudieron guardar artefactos: {exc}")
+        logger.error("Error de escritura: %s", exc)
+        return
+
+    state.assignments = assignments
+    state.artifacts = artifacts
+    print("OK: Artefactos generados.")
+    print(f"Salida: {OUTPUT_DIR}")
+
+
+def _show_summary(state: CliState) -> None:
+    if state.parsed_data is None:
+        print("No hay datos cargados.")
+        return
+
+    metadata = state.parsed_data.metadata
+    print("\nResumen")
+    print("-" * 72)
+    print(f"SP objetivo     : {metadata.sp_objetivo}")
+    print(f"Base de datos   : {metadata.base_datos}")
+    print(f"Endpoint REST   : {metadata.endpoint}")
+    print(f"Host gRPC       : {metadata.grpc_host}")
+    print(f"Metodo gRPC     : {metadata.grpc_service_method}")
+    print(f"Archivo .proto  : {metadata.proto_filename}")
+    print(f"Total casos     : {len(state.parsed_data.test_cases)}")
+    print(f"Total grupos    : {metadata.total_grupos}")
+
+    if state.assignments:
+        print("\nDistribucion por tester")
+        for assignment in state.assignments:
+            first_case = assignment.test_cases[0].id if assignment.test_cases else "-"
+            last_case = assignment.test_cases[-1].id if assignment.test_cases else "-"
+            print(
+                f"- {assignment.tester_name}: {len(assignment.test_cases)} casos "
+                f"(primero: {first_case}, ultimo: {last_case})"
+            )
+    else:
+        print("\nAun no se genero la distribucion.")
+
+
+def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str) -> int:
+    state = CliState()
+    json_path = Path(json_path_text)
+    proto_path = Path(proto_path_text)
+
+    if not json_path.exists() or not json_path.is_file():
+        print("ERROR: El archivo JSON no existe.")
+        return 1
+    if not proto_path.exists() or not proto_path.is_file():
+        print("ERROR: El archivo .proto no existe.")
+        return 1
+
+    try:
+        raw_content = json_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        print("ERROR: El archivo JSON no tiene codificacion UTF-8 valida.")
+        return 1
+    except OSError as exc:
+        print(f"ERROR: No se pudo leer el JSON: {exc}")
+        return 1
+
+    try:
+        state.parsed_data = JsonParser().parse(raw_content, proto_path.name)
+    except QaArtifactError as exc:
+        print(f"ERROR: {exc}")
+        logger.error("Error validando archivo: %s", exc)
+        return 1
+
+    tester_names = [name.strip() for name in testers_csv.split(",") if name.strip()]
+    if not tester_names:
+        print("ERROR: Debes indicar testers en formato CSV, por ejemplo: Ana,Beto")
+        return 1
+    if len(set(tester_names)) != len(tester_names):
+        print("ERROR: Los nombres de testers deben ser unicos.")
+        return 1
+    state.tester_names = tester_names
+
+    try:
+        assignments = TesterAssigner().assign(state.parsed_data.test_cases, state.tester_names)
+        manager = ArtifactManager(output_dir=OUTPUT_DIR)
+        artifacts = manager.generate(state.parsed_data, assignments)
+    except InvalidTesterAssignmentError as exc:
+        print(f"ERROR: {exc}")
+        logger.error("Error de asignacion: %s", exc)
+        return 1
+    except OSError as exc:
+        print(f"ERROR: No se pudieron guardar artefactos: {exc}")
+        logger.error("Error de escritura: %s", exc)
+        return 1
+
+    state.assignments = assignments
+    state.artifacts = artifacts
+    print("OK: Artefactos generados en modo no interactivo.")
+    print(f"Salida: {OUTPUT_DIR}")
+    _show_summary(state)
+    return 0
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Generador de Artefactos QA - CLI",
+    )
+    parser.add_argument("--json", dest="json_path", help="Ruta del archivo JSON de entrada")
+    parser.add_argument("--proto", dest="proto_path", help="Ruta del archivo .proto")
+    parser.add_argument(
+        "--testers",
+        dest="testers_csv",
+        help="Lista de testers separada por comas. Ej: Ana,Beto,Carlos",
+    )
+    return parser
+
+
+def main() -> None:
+    parser = _build_parser()
+    args = parser.parse_args()
+    if args.json_path or args.proto_path or args.testers_csv:
+        if not (args.json_path and args.proto_path and args.testers_csv):
+            parser.error("Para modo no interactivo debes indicar --json, --proto y --testers.")
+        raise SystemExit(_run_batch_mode(args.json_path, args.proto_path, args.testers_csv))
+
+    _print_header()
+    state = CliState()
+    while True:
+        _print_menu()
+        option = _read_option()
+        if option == "1":
+            _load_files(state)
+        elif option == "2":
+            _configure_testers(state)
+        elif option == "3":
+            _generate_artifacts(state)
+        elif option == "4":
+            _show_summary(state)
+        elif option == "5":
+            print("Saliendo...")
+            return
+        else:
+            print("Opcion invalida. Intenta nuevamente.")
+
+
+if __name__ == "__main__":
+    main()
