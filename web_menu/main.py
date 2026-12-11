@@ -24,7 +24,7 @@ STATIC_DIR = BASE_DIR / "static"
 
 # Reutiliza la lógica del CLI sin duplicarla.
 sys.path.insert(0, str(BASE_DIR.parent / "cli_menu"))
-from qa_cli import ArtifactManager, JsonParser, QaArtifactError, TesterAssigner  # noqa: E402
+from qa_cli import ArtifactManager, JsonParser, QaArtifactError, TesterAssigner, resolve_names  # noqa: E402
 
 DEFAULT_PORT = 47831  # poco común, para no chocar con otros proyectos
 PORT_TRIES = 20
@@ -67,13 +67,12 @@ def api_parse(payload: dict) -> dict:
 
 def api_generate(payload: dict) -> dict:
     parsed = _parse(payload)
-    names = [str(n).strip() for n in payload.get("testers", [])]
-    if not names or any(not n for n in names):
-        raise QaArtifactError("Todos los testers deben tener nombre.")
-    if len(set(names)) != len(names):
-        raise QaArtifactError("Los nombres de los testers deben ser únicos.")
-
-    assignments = TesterAssigner().assign(parsed.test_cases, names)
+    testers = payload.get("testers", [])
+    if not isinstance(testers, list):
+        raise QaArtifactError("La lista de testers no es válida.")
+    # Los nombres repetidos no bloquean: se numeran ("Ana 1", "Ana 2") y se devuelve un aviso.
+    resolved = resolve_names([str(n) for n in testers])
+    assignments = TesterAssigner().assign(parsed.test_cases, resolved.names)
     with tempfile.TemporaryDirectory() as tmp:  # ArtifactManager escribe a disco; se descarta
         artifacts = ArtifactManager(output_dir=Path(tmp)).generate(parsed, assignments)
 
@@ -84,6 +83,7 @@ def api_generate(payload: dict) -> dict:
         (ArtifactManager.DETAILED_TXT_ZIP_FILENAME, "application/zip", artifacts.detailed_txt_cases),
     ]
     return {
+        "warnings": resolved.warnings,
         "assignments": [
             {
                 "tester": a.tester_name,

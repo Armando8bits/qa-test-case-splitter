@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -9,10 +10,13 @@ from qa_cli import (
     GeneratedArtifacts,
     InvalidTesterAssignmentError,
     JsonParser,
+    MAX_NAME_LENGTH,
+    MIN_TESTERS,
     ParsedData,
     QaArtifactError,
     TesterAssigner,
     TesterAssignment,
+    resolve_names,
 )
 from qa_cli.logger_config import get_logger
 
@@ -20,6 +24,12 @@ logger = get_logger("qa_cli.main")
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR.parent / "output"  # en la raíz del proyecto
+
+
+def _print_safe(text: str) -> None:
+    """Imprime sin fallar si la consola no soporta algún carácter (acentos, « », ×)."""
+    encoding = sys.stdout.encoding or "utf-8"
+    print(text.encode(encoding, "replace").decode(encoding))
 
 
 class CliState:
@@ -97,30 +107,34 @@ def _configure_testers(state: CliState) -> None:
         return
 
     total_cases = len(state.parsed_data.test_cases)
-    count_raw = input(f"Numero de testers [1-{total_cases}]: ").strip()
+    if total_cases < MIN_TESTERS:
+        print(f"ERROR: Hay {total_cases} caso(s); se necesitan al menos {MIN_TESTERS} para repartir.")
+        return
+    count_raw = input(f"Numero de testers [{MIN_TESTERS}-{total_cases}]: ").strip()
     try:
         count = int(count_raw)
     except ValueError:
         print("ERROR: Debes ingresar un numero entero.")
         return
 
-    if count < 1 or count > total_cases:
+    if count < MIN_TESTERS or count > total_cases:
         print("ERROR: Numero de testers fuera de rango.")
         return
 
     tester_names: List[str] = []
     for index in range(count):
-        name = input(f"Nombre tester {index + 1}: ").strip()
+        name = input(f"Nombre tester {index + 1} (max. {MAX_NAME_LENGTH} caracteres): ").strip()
         tester_names.append(name)
 
-    if any(not name for name in tester_names):
-        print("ERROR: Todos los testers deben tener nombre.")
+    try:
+        resolved = resolve_names(tester_names)
+    except InvalidTesterAssignmentError as exc:
+        _print_safe(f"ERROR: {exc}")
         return
-    if len(set(tester_names)) != len(tester_names):
-        print("ERROR: Los nombres de testers deben ser unicos.")
-        return
+    for warning in resolved.warnings:
+        _print_safe(f"AVISO: {warning}")
 
-    state.tester_names = tester_names
+    state.tester_names = resolved.names
     state.assignments = None
     state.artifacts = None
     print("OK: Testers configurados.")
@@ -215,10 +229,14 @@ def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str)
     if not tester_names:
         print("ERROR: Debes indicar testers en formato CSV, por ejemplo: Ana,Beto")
         return 1
-    if len(set(tester_names)) != len(tester_names):
-        print("ERROR: Los nombres de testers deben ser unicos.")
+    try:
+        resolved = resolve_names(tester_names)
+    except InvalidTesterAssignmentError as exc:
+        _print_safe(f"ERROR: {exc}")
         return 1
-    state.tester_names = tester_names
+    for warning in resolved.warnings:
+        _print_safe(f"AVISO: {warning}")
+    state.tester_names = resolved.names
 
     try:
         assignments = TesterAssigner().assign(state.parsed_data.test_cases, state.tester_names)

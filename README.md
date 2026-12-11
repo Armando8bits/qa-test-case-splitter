@@ -75,7 +75,7 @@ python cli_menu/main.py --json "C:\ruta\QA-CASOS-PARSEADOS.json" --proto "C:\rut
 |---|---|
 | `--json` | Ruta del archivo JSON |
 | `--proto` | Ruta del archivo `.proto` |
-| `--testers` | Nombres separados por comas, sin repetir |
+| `--testers` | Nombres separados por comas (los repetidos se numeran) |
 
 Los tres son obligatorios juntos. Si usas rutas con espacios, ponlas entre comillas dobles. En Windows también puedes usar `py` en lugar de `python`.
 
@@ -88,7 +88,9 @@ Los archivos se guardan en `output/` (raíz del proyecto). Este modo guarda copi
 - Los casos se asignan de forma **secuencial**, en el orden del JSON.
 - El reparto es **lo más equitativo posible**: 58 casos entre 5 testers dan 12, 12, 12, 11 y 11.
 - **No** se agrupa por escenario ni por grupo funcional.
-- Los nombres de testers deben ser no vacíos y únicos.
+- Los nombres de testers no pueden estar vacíos y tienen un máximo de **40 caracteres**.
+- Si hay **nombres repetidos**, no es un error: se numeran (`Ana`, `Ana` → `Ana 1`, `Ana 2`) y se muestra un aviso. Lo mismo ocurre con nombres que darían el mismo archivo, como `Ana` y `ana` (Windows no distingue mayúsculas) o `A/B` y `A:B` (los caracteres `\ / : * ? " < > |` se cambian por `_`). Así ningún tester pierde sus casos al descomprimir.
+- Se necesitan **al menos 2 testers** (con uno no hay nada que repartir).
 - No puede haber más testers que casos.
 
 ## Formato del JSON de entrada
@@ -106,7 +108,7 @@ El archivo `.proto` se usa solo por su **nombre**, para armar los comandos `grpc
 python -m unittest discover -s web_menu/tests -v
 ```
 
-Cubren la API, el servidor HTTP, la seguridad y el manejo de puertos. No cubren el JavaScript del navegador.
+Cubren la API, el servidor HTTP, la seguridad, el manejo de puertos y la regla de nombres de testers. No cubren el JavaScript del navegador.
 
 ## Logs
 
@@ -120,7 +122,7 @@ Ambos modos escriben en `logs/app_cli.log`.
 | `JSON invalido (linea X, columna Y)` | El JSON tiene un error de sintaxis en esa posición. |
 | `Faltan campos obligatorios en metadata` | Completa los campos que indica el mensaje. |
 | `No existe la seccion 'casos_prueba' o esta vacia` | El JSON no trae casos. |
-| Error de testers | Nombres vacíos, repetidos, o más testers que casos. |
+| Error de testers | Menos de 2 testers, nombre vacío o de más de 40 caracteres, o más testers que casos. |
 | El puerto está ocupado | No hace falta hacer nada: el modo gráfico usa el siguiente libre. La URL aparece en la consola. |
 | No aparecen archivos en `output` (CLI) | Revisa `app_cli.log` y los permisos de escritura. |
 

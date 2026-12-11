@@ -117,7 +117,7 @@ PASO 4 - Configurar la distribucion por tester
 -------------------------------------------------
   Indicar:
 
-    - Numero de testers que participaran (minimo 1, maximo el total de casos).
+    - Numero de testers que participaran (minimo 2, maximo el total de casos).
     - Nombre de cada tester (aparece un campo por cada uno; por defecto
       "Tester 1", "Tester 2", etc.).
 
@@ -129,8 +129,19 @@ PASO 4 - Configurar la distribucion por tester
   Cada tester recibe exactamente el mismo bloque de casos en los cuatro
   artefactos.
 
-  Si algun nombre queda vacio o repetido, se muestra un error y no se
-  generan los artefactos.
+  Se necesitan al menos 2 testers: con uno solo no hay nada que repartir.
+  El archivo tambien debe tener al menos 2 casos.
+
+  Cada nombre puede tener hasta 40 caracteres y no puede quedar vacio
+  (si esta vacio se muestra un error y no se generan los artefactos).
+
+  NOMBRES REPETIDOS: no son un error. Si dos testers se llaman igual
+  (por ejemplo "Ana" y "Ana"), la aplicacion los numera ("Ana 1" y "Ana 2")
+  y muestra un aviso con los nombres finales. Lo mismo ocurre con nombres
+  que generarian el mismo archivo: "Ana" y "ana" (Windows no distingue
+  mayusculas) o "A/B" y "A:B" (los caracteres \ / : * ? " < > | se
+  reemplazan por "_" en los nombres de archivo). Asi ningun tester pierde
+  casos al descomprimir los ZIP.
 
 PASO 5 - Generar los artefactos
 ---------------------------------
@@ -194,7 +205,7 @@ generar de nuevo.
   Los tres parametros son obligatorios:
     --json      ruta del archivo JSON
     --proto     ruta del archivo .proto
-    --testers   nombres separados por comas, sin repetir
+    --testers   nombres separados por comas (los repetidos se numeran)
 
   Si la ruta tiene espacios, ponerla entre comillas dobles.
   Es ideal para scripts .bat o automatizaciones.

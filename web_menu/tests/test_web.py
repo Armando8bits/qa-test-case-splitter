@@ -77,12 +77,20 @@ class ApiLogicTests(unittest.TestCase):
         for name, count in expected.items():
             self.assertEqual(len(zipfile.ZipFile(io.BytesIO(files[name])).namelist()), count, name)
 
-    def test_generate_single_tester_gets_everything(self):
-        r = web.api_generate(payload(testers=["Solo"]))
-        self.assertEqual(r["assignments"][0]["casos"], 5)
+    def test_generate_requires_at_least_two_testers(self):
+        with self.assertRaisesRegex(QaArtifactError, "al menos 2"):
+            web.api_generate(payload(testers=["Solo"]))
+
+    def test_generate_minimum_two_testers_works(self):
+        r = web.api_generate(payload(testers=["Ana", "Beto"], n_cases=2))
+        self.assertEqual([a["casos"] for a in r["assignments"]], [1, 1])
+
+    def test_generate_single_case_cannot_be_split(self):
+        with self.assertRaises(QaArtifactError):
+            web.api_generate(payload(testers=["Ana", "Beto"], n_cases=1))
 
     def test_generate_rejects_bad_testers(self):
-        for testers in ([], ["Ana", "Ana"], ["Ana", ""], ["Ana", "   "]):
+        for testers in ([], ["Solo"], ["Ana", ""], ["Ana", "   "], ["Ana", "x" * 41]):
             with self.subTest(testers=testers), self.assertRaises(QaArtifactError):
                 web.api_generate(payload(testers=testers))
 

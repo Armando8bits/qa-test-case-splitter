@@ -16,9 +16,12 @@
       <button id="close" class="ghost" type="button">Cerrar</button>
     </header>
 
-    <div id="msg" role="status" hidden></div>
+    <div id="msg" role="status" hidden>
+      <span id="msg-text"></span>
+      <button id="msg-close" type="button" aria-label="Cerrar mensaje" title="Cerrar">&times;</button>
+    </div>
 
-    <section class="card">
+    <section class="card pad">
       <div class="grid2">
         <label class="drop">
           <span>Archivo JSON de casos</span>
@@ -31,31 +34,47 @@
       </div>
     </section>
 
-    <section id="summary" class="card" hidden>
-      <h2>Resumen del archivo</h2>
-      <dl id="summary-list"></dl>
-    </section>
+    <details id="summary" class="card" hidden>
+      <summary><h2>Resumen del archivo</h2><span class="hint" id="summary-hint"></span></summary>
+      <div class="body">
+        <div id="summary-list"></div>
+      </div>
+    </details>
 
-    <section id="testers" class="card" hidden>
-      <h2>Distribución por tester</h2>
-      <p class="muted">Los casos se dividen de forma secuencial y lo más equitativa posible.</p>
-      <label class="inline">Número de testers
-        <input id="count" type="number" min="1" value="1">
-      </label>
-      <div id="names" class="grid3"></div>
-      <button id="generate" class="primary" type="button">Generar artefactos</button>
-    </section>
+    <details id="testers" class="card" hidden>
+      <summary><h2>Distribución por tester</h2><span class="hint" id="testers-hint"></span></summary>
+      <div class="body">
+        <p class="muted">Los casos se dividen de forma secuencial y lo más equitativa posible.</p>
+        <label class="inline">Número de testers
+          <input id="count" type="number" min="2" value="2">
+        </label>
+        <div id="names" class="grid3"></div>
+        <button id="generate" class="primary" type="button">Generar artefactos</button>
+      </div>
+    </details>
 
-    <section id="result" class="card" hidden>
-      <h2>Distribución generada</h2>
-      <table>
-        <thead><tr><th>Tester</th><th>Casos</th><th>Primero</th><th>Último</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <h2>Descargas</h2>
-      <div id="downloads" class="grid2"></div>
-    </section>
+    <details id="result" class="card" hidden>
+      <summary><h2>Distribución generada</h2><span class="hint" id="result-hint"></span></summary>
+      <div class="body">
+        <div id="table-wrap" class="table-wrap">
+          <table>
+            <thead><tr><th>Tester</th><th>Casos</th><th>Primero</th><th>Último</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <h2>Descargas</h2>
+        <div id="downloads" class="grid2"></div>
+      </div>
+    </details>
   </main>
+
+  <dialog id="modal" aria-labelledby="modal-title">
+    <h2 id="modal-title"></h2>
+    <p id="modal-text"></p>
+    <p id="modal-detail" class="muted"></p>
+    <div class="actions"><button id="modal-ok" class="primary" type="button">Entendido</button></div>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>
