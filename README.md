@@ -1,5 +1,8 @@
 # Generador de Artefactos QA
 
+> **Créditos:** este proyecto es una optimización de rendimiento y de consumo de recursos
+> basada en el proyecto original de **Jonathan Plasencia**. Ver [Créditos](#créditos).
+
 Toma un JSON de casos de prueba (`QA-CASOS-PARSEADOS`) y un archivo `.proto`, reparte los casos entre testers y genera:
 
 | Artefacto | Contenido |
@@ -129,3 +132,16 @@ Ambos modos escriben en `logs/app_cli.log`.
 ## Uso con scripts
 
 Si siempre procesas la misma estructura, el modo CLI no interactivo sirve para integrarlo en un `.bat` o en automatizaciones.
+
+## Créditos
+
+El proyecto original, el concepto y la lógica de generación de artefactos son autoría de
+**Jonathan Plasencia**. Esta versión no cambia lo que se genera: es una **optimización de
+rendimiento y de consumo de recursos** sobre ese trabajo, que consistió en:
+
+- Eliminar las dependencias externas (Streamlit, pandas y openpyxl): ahora solo usa la
+  librería estándar de Python y no hay nada que instalar.
+- Reemplazar la interfaz de Streamlit por una página web local ligera (HTML, CSS y JavaScript)
+  servida por un servidor mínimo, y mantener el modo CLI.
+- Compartir la lógica entre el modo CLI y el modo gráfico, sin duplicarla.
+- Añadir tests y ajustes de usabilidad y validación en la interfaz.

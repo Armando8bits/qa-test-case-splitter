@@ -337,6 +337,16 @@ R: Revisar el mensaje en pantalla y, si hace falta, el archivo
 Ante cualquier duda o comportamiento inesperado, revisar el archivo
 "logs\app_cli.log", que contiene el detalle tecnico de cada operacion.
 
+--------------------------------------------------------------------------------
+10. CREDITOS
+--------------------------------------------------------------------------------
+
+Esta aplicacion es una optimizacion de rendimiento y de consumo de recursos
+basada en el proyecto original de Jonathan Plasencia, autor del concepto y de
+la logica de generacion de artefactos. Los artefactos que se generan son los
+mismos; lo que cambio es que ahora no requiere instalar dependencias externas
+y funciona con una interfaz web local ligera o por consola.
+
 ================================================================================
                           FIN DEL MANUAL
 ================================================================================
