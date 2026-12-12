@@ -109,6 +109,28 @@ class ApiLogicTests(unittest.TestCase):
         self.assertEqual([a["tester"] for a in r["assignments"]], ["José", "Ñandú"])
 
 
+class ValidateTests(unittest.TestCase):
+    def test_validate_accepts_same_input_as_generate(self):
+        self.assertEqual(web.api_validate(payload(testers=["Ana", "Beto"])), {"warnings": []})
+
+    def test_validate_reports_renamed_duplicates_as_warning(self):
+        r = web.api_validate(payload(testers=["Ana", "Ana"]))
+        self.assertTrue(r["warnings"])
+
+    def test_validate_rejects_what_generate_rejects(self):
+        for testers in (["Solo"], ["Ana", ""], ["Ana", "x" * 41]):
+            with self.subTest(testers=testers):
+                with self.assertRaises(QaArtifactError):
+                    web.api_validate(payload(testers=testers))
+                with self.assertRaises(QaArtifactError):
+                    web.api_generate(payload(testers=testers))
+
+    def test_validate_writes_no_files(self):
+        before = set(Path.cwd().iterdir())
+        web.api_validate(payload())
+        self.assertEqual(set(Path.cwd().iterdir()), before)
+
+
 class HttpServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

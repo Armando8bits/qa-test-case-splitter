@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 let jsonText = null;
+let jsonName = null;
 let protoName = null;
 const GROUPS_TIP =
   "Cada caso de prueba pertenece a un grupo (escenario funcional), indicado en su campo \"grupo\". " +
@@ -38,15 +39,82 @@ function connectionError(cause) {
   return err;
 }
 
+// Comando equivalente del modo CLI por parámetros, con las instrucciones básicas para Windows.
+function buildCliInstructions(testers) {
+  const json = jsonName || "ARCHIVO_CASOS.json";
+  const proto = protoName || "ARCHIVO.proto";
+  const cmd = `python cli_menu/main.py --json "RUTA\\${json}" --proto "RUTA\\${proto}" --testers "${testers.join(",")}"`;
+  const lines = [
+    "REPLICAR EL RESULTADO DESDE LA TERMINAL (MODO CLI)",
+    "",
+    "Requisitos: Python 3 instalado y los dos archivos de entrada (JSON y .proto).",
+    "",
+    "Pasos:",
+    "  1. Abre la carpeta del proyecto (la que contiene la carpeta cli_menu).",
+    "  2. Abre cmd o PowerShell en esa carpeta (en el Explorador: barra de direcciones, escribe cmd y Enter).",
+    "  3. Reemplaza RUTA por la carpeta donde están tus archivos y ejecuta:",
+    "",
+    `     ${cmd}`,
+    "",
+    `  4. Los artefactos se guardan en la carpeta "output" del proyecto.`,
+    "",
+    `Testers usados: ${testers.join(", ")}`,
+  ];
+  return lines.join("\r\n");
+}
+
+// Los nombres de los campos actuales. Solo válido si testerNamesError() devuelve null.
+function currentTesterNames() {
+  return [...$("names").querySelectorAll("input")].map((i) => i.value.trim());
+}
+
+// Devuelve un mensaje si los nombres no sirven para la línea de comando, o null si sirven.
+function testerNamesError() {
+  const names = currentTesterNames();
+  if (names.length < MIN_TESTERS) return `Indica al menos ${MIN_TESTERS} testers.`;
+  const empty = names.indexOf("");
+  if (empty !== -1) return `Falta el nombre del tester ${empty + 1}. Completa todos los nombres para descargar las instrucciones.`;
+  const bad = names.find((n) => /[",%]/.test(n));
+  if (bad) return `El nombre «${bad}» contiene coma, comillas o %, que no se pueden escribir en la línea de comando. Quítalos.`;
+  return null;
+}
+
+// Descarga el .txt con las instrucciones. Devuelve el mensaje de error, o null si descargó.
+// server: true ejecuta las mismas validaciones que "Generar artefactos" (lanza error si el servidor no responde).
+async function downloadCliInstructions({ server }) {
+  if (server) {
+    const err = testerNamesError();
+    if (err) return err;
+    if (jsonText === null || protoName === null) return "Carga el archivo JSON y el .proto antes de descargar las instrucciones.";
+    await api("/api/validate", { json_text: jsonText, proto_name: protoName, testers: currentTesterNames() });
+  } else if ($("result").hidden) {
+    // Sin servidor solo cuenta que la generación ya se hizo: el contenedor de resultados es visible.
+    return "Primero genera los artefactos.";
+  }
+  // BOM UTF-8 para que el Bloc de notas y cmd muestren bien las tildes.
+  const blob = new Blob(["﻿" + buildCliInstructions(currentTesterNames())], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "instrucciones_cli.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return null;
+}
+
 function handleError(err) {
   if (err.connection) {
     message("");
+    // Si ya hay resultados, se puede rescatar la configuración con el botón de descargas.
+    const rescue = $("result").hidden ? [] : [
+      " Para rescatar la configuración, pulsa «Descargar instrucciones CLI (.txt)» en la sección de descargas.",
+    ];
     showModal("No se pudo conectar con el servidor", [
       "El servidor local no responde; es posible que se haya cerrado. Vuelve a iniciarlo con ",
       code("python web_menu/main.py"),
       " y recarga esta página, o usa el modo CLI: ",
       code("python cli_menu/main.py"),
       ".",
+      ...rescue,
     ], err.detail);
   } else {
     message(err.message, "error");
@@ -150,8 +218,17 @@ function renderNames() {
   }
 }
 
+// Solo un botón CLI visible: el de testers antes de generar (o al cambiar nombres/cantidad),
+// y el de descargas tras una generación correcta.
+function setCliPlacement(afterGenerate) {
+  show($("cli"), !afterGenerate);
+  const inDownloads = document.querySelector("#downloads button.cli");
+  if (inDownloads) show(inDownloads, afterGenerate);
+}
+
 async function tryParse() {
   show($("summary"), false); show($("testers"), false); show($("result"), false);
+  setCliPlacement(false);
   if (jsonText === null || protoName === null) {
     message(jsonText === null && protoName === null
       ? "Esperando el archivo JSON y el archivo .proto." : "Falta cargar el otro archivo.");
@@ -182,6 +259,7 @@ async function tryParse() {
 $("json").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   jsonText = f ? await f.text() : null;
+  jsonName = f ? f.name : null;
   e.target.parentElement.classList.toggle("ok", !!f);
   tryParse();
 });
@@ -193,7 +271,8 @@ $("proto").addEventListener("change", (e) => {
   tryParse();
 });
 
-$("count").addEventListener("input", renderNames);
+$("count").addEventListener("input", () => { renderNames(); setCliPlacement(false); });
+$("names").addEventListener("input", () => setCliPlacement(false));   // cambiar nombres invalida la generación
 $("count").addEventListener("change", () => {   // normaliza el número mostrado al rango válido
   const n = Math.max(MIN_TESTERS, Math.min(totalCases, parseInt($("count").value, 10) || MIN_TESTERS));
   $("count").value = n;
@@ -207,6 +286,7 @@ $("generate").addEventListener("click", async () => {
   try {
     const data = await api("/api/generate", { json_text: jsonText, proto_name: protoName, testers });
     renderResult(data);
+    setCliPlacement(true);
     $("testers-hint").textContent = data.assignments.map((a) => a.tester).join(", ");
     $("result-hint").textContent = `${data.assignments.length} testers · ${data.files.length} archivos`;
     setOpen($("testers"), false);   // paso hecho: se pliega
@@ -252,8 +332,28 @@ function renderResult(data) {
     a.append(b);
     box.append(a);
   }
+  const cliBtn = document.createElement("button");
+  cliBtn.type = "button"; cliBtn.className = "cli";
+  cliBtn.textContent = "Descargar instrucciones CLI (.txt)";
+  cliBtn.addEventListener("click", onCliClick);
+  box.append(cliBtn);
   show($("result"), true);
 }
+
+// Botones CLI de la sección de testers y de descargas: solo descargan si pasan las validaciones de generación.
+async function onCliClick() {
+  try {
+    const err = await downloadCliInstructions({ server: true });
+    if (err) message(err, "error");
+  } catch (e) {
+    if (!e.connection || $("result").hidden) return handleError(e);
+    // Servidor caído con resultados ya generados: se rescata la configuración sin servidor.
+    const err = await downloadCliInstructions({ server: false });
+    if (err) message(err, "error");
+    else message("El servidor no responde; las instrucciones se descargaron con la configuración ya generada.", "warning");
+  }
+}
+$("cli").addEventListener("click", onCliClick);
 
 $("close").addEventListener("click", async () => {
   try { await fetch("/api/shutdown", { method: "POST" }); } catch (_) { /* ya cerrado */ }

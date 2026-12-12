@@ -65,7 +65,8 @@ def api_parse(payload: dict) -> dict:
     return _summary(_parse(payload))
 
 
-def api_generate(payload: dict) -> dict:
+def _check(payload: dict):
+    """Las validaciones de generación, sin escribir nada: las comparten generar y validar."""
     parsed = _parse(payload)
     testers = payload.get("testers", [])
     if not isinstance(testers, list):
@@ -73,6 +74,16 @@ def api_generate(payload: dict) -> dict:
     # Los nombres repetidos no bloquean: se numeran ("Ana 1", "Ana 2") y se devuelve un aviso.
     resolved = resolve_names([str(n) for n in testers])
     assignments = TesterAssigner().assign(parsed.test_cases, resolved.names)
+    return parsed, resolved, assignments
+
+
+def api_validate(payload: dict) -> dict:
+    _, resolved, _ = _check(payload)
+    return {"warnings": resolved.warnings}
+
+
+def api_generate(payload: dict) -> dict:
+    parsed, resolved, assignments = _check(payload)
     with tempfile.TemporaryDirectory() as tmp:  # ArtifactManager escribe a disco; se descarta
         artifacts = ArtifactManager(output_dir=Path(tmp)).generate(parsed, assignments)
 
@@ -146,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
-        handlers = {"/api/parse": api_parse, "/api/generate": api_generate}
+        handlers = {"/api/parse": api_parse, "/api/validate": api_validate, "/api/generate": api_generate}
         handler = handlers.get(path)
         if handler is None:
             return self._json(404, {"error": "No encontrado."})

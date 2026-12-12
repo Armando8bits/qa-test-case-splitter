@@ -1,6 +1,7 @@
 :root {
   --bg: #f4f5f7; --card: #fff; --text: #1d2433; --muted: #6b7385;
   --line: #e1e4ea; --accent: #2457d6; --accent-d: #1b44ab; --err: #b3261e; --ok: #1e7a46; --warn: #9a5b00;
+  --cli: #0f766e; --cli-d: #115e59;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #14171f; --card: #1d212c; --text: #e8eaf0; --muted: #98a0b3;
@@ -64,6 +65,11 @@ button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 6px;
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; }
 button.primary:hover { background: var(--accent-d); }
 button.ghost { color: var(--muted); }
+/* Descarga de instrucciones CLI: mismo tamaño y estilo que los botones de descarga, otro color */
+button.cli { width: 100%; background: var(--cli); border-color: var(--cli); color: #fff; }
+button.cli:hover { background: var(--cli-d); }
+#cli { margin-top: 10px; }   /* separado de "Generar artefactos" */
+#downloads button.cli { grid-column: 1 / -1; }   /* ocupa todo el ancho, como el de testers */
 button:disabled { opacity: .6; cursor: wait; }
 /* Tabla de distribución: con muchos testers se desplaza (las descargas quedan fuera) */
 .table-wrap { max-height: 392px; overflow: auto; margin-bottom: 20px;
