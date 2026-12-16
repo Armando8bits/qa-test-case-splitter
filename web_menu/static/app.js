@@ -303,6 +303,16 @@ $("generate").addEventListener("click", async () => {
   }
 });
 
+// Descarga el .zip con los cuatro archivos (un solo archivo, sin permisos de descargas múltiples).
+function downloadBundle(f) {
+  const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
+  const a = document.createElement("a");
+  a.href = url; a.download = f.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function renderResult(data) {
   const rows = $("rows");
   rows.replaceChildren();
@@ -332,6 +342,11 @@ function renderResult(data) {
     a.append(b);
     box.append(a);
   }
+  const allBtn = document.createElement("button");
+  allBtn.type = "button"; allBtn.className = "all";
+  allBtn.textContent = "Descargar todo (.zip)";
+  allBtn.addEventListener("click", () => downloadBundle(data.bundle));
+  box.append(allBtn);
   const cliBtn = document.createElement("button");
   cliBtn.type = "button"; cliBtn.className = "cli";
   cliBtn.textContent = "Descargar instrucciones CLI (.txt)";

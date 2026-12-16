@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import sys
 import tempfile
 import threading
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -26,6 +28,7 @@ STATIC_DIR = BASE_DIR / "static"
 sys.path.insert(0, str(BASE_DIR.parent / "cli_menu"))
 from qa_cli import ArtifactManager, JsonParser, QaArtifactError, TesterAssigner, resolve_names  # noqa: E402
 
+BUNDLE_FILENAME = "artefactos_qa.zip"
 DEFAULT_PORT = 47831  # poco común, para no chocar con otros proyectos
 PORT_TRIES = 20
 MAX_BODY = 50 * 1024 * 1024
@@ -93,8 +96,14 @@ def api_generate(payload: dict) -> dict:
         (ArtifactManager.GRPCURL_ZIP_FILENAME, "application/zip", artifacts.grpcurl_commands),
         (ArtifactManager.DETAILED_TXT_ZIP_FILENAME, "application/zip", artifacts.detailed_txt_cases),
     ]
+    # Un único .zip con los cuatro archivos (para descargar todo de una vez).
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, _, data in files:
+            z.writestr(n, data)
     return {
         "warnings": resolved.warnings,
+        "bundle": {"name": BUNDLE_FILENAME, "mime": "application/zip", "data": base64.b64encode(bundle.getvalue()).decode("ascii")},
         "assignments": [
             {
                 "tester": a.tester_name,

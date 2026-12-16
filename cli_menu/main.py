@@ -197,7 +197,7 @@ def _show_summary(state: CliState) -> None:
         print("\nAun no se genero la distribucion.")
 
 
-def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str) -> int:
+def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str, output_dir: Path = OUTPUT_DIR) -> int:
     state = CliState()
     json_path = Path(json_path_text)
     proto_path = Path(proto_path_text)
@@ -240,7 +240,7 @@ def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str)
 
     try:
         assignments = TesterAssigner().assign(state.parsed_data.test_cases, state.tester_names)
-        manager = ArtifactManager(output_dir=OUTPUT_DIR)
+        manager = ArtifactManager(output_dir=output_dir)
         artifacts = manager.generate(state.parsed_data, assignments)
     except InvalidTesterAssignmentError as exc:
         print(f"ERROR: {exc}")
@@ -254,7 +254,7 @@ def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str)
     state.assignments = assignments
     state.artifacts = artifacts
     print("OK: Artefactos generados en modo no interactivo.")
-    print(f"Salida: {OUTPUT_DIR}")
+    print(f"Salida: {output_dir}")
     _show_summary(state)
     return 0
 
@@ -270,6 +270,11 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="testers_csv",
         help="Lista de testers separada por comas. Ej: Ana,Beto,Carlos",
     )
+    parser.add_argument(
+        "--salida",
+        dest="output_dir",
+        help="Carpeta donde guardar los artefactos (por defecto: output/ del proyecto)",
+    )
     return parser
 
 
@@ -279,7 +284,8 @@ def main() -> None:
     if args.json_path or args.proto_path or args.testers_csv:
         if not (args.json_path and args.proto_path and args.testers_csv):
             parser.error("Para modo no interactivo debes indicar --json, --proto y --testers.")
-        raise SystemExit(_run_batch_mode(args.json_path, args.proto_path, args.testers_csv))
+        output_dir = Path(args.output_dir) if args.output_dir else OUTPUT_DIR
+        raise SystemExit(_run_batch_mode(args.json_path, args.proto_path, args.testers_csv, output_dir))
 
     _print_header()
     state = CliState()
