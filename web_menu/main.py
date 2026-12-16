@@ -15,6 +15,7 @@ import json
 import sys
 import tempfile
 import threading
+import uuid
 import webbrowser
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,9 @@ STATIC_DIR = BASE_DIR / "static"
 # Reutiliza la lógica del CLI sin duplicarla.
 sys.path.insert(0, str(BASE_DIR.parent / "cli_menu"))
 from qa_cli import ArtifactManager, JsonParser, QaArtifactError, TesterAssigner, resolve_names  # noqa: E402
+from qa_cli.logger_config import get_logger  # noqa: E402
+
+logger = get_logger("web")  # mismo archivo de log que el CLI (logs/ de la raíz)
 
 BUNDLE_FILENAME = "artefactos_qa.zip"
 DEFAULT_PORT = 47831  # poco común, para no chocar con otros proyectos
@@ -77,6 +81,9 @@ def _check(payload: dict):
     # Los nombres repetidos no bloquean: se numeran ("Ana 1", "Ana 2") y se devuelve un aviso.
     resolved = resolve_names([str(n) for n in testers])
     assignments = TesterAssigner().assign(parsed.test_cases, resolved.names)
+    logger.info("Testers web (%d): %s; casos: %d", len(resolved.names), ", ".join(resolved.names), len(parsed.test_cases))
+    for warning in resolved.warnings:
+        logger.warning("Testers web: %s", warning)
     return parsed, resolved, assignments
 
 
@@ -163,6 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "Acceso no permitido."})
         path = urlparse(self.path).path
         if path == "/api/shutdown":
+            logger.info("Servidor apagado desde la página")
             self._json(200, {"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
@@ -171,21 +179,29 @@ class Handler(BaseHTTPRequestHandler):
         if handler is None:
             return self._json(404, {"error": "No encontrado."})
 
+        req = uuid.uuid4().hex[:6]  # identifica esta petición en el log
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > MAX_BODY:
+            logger.warning("[%s] %s rechazado: cuerpo vacío o demasiado grande (%d bytes)", req, path, length)
             return self._json(400, {"error": "Cuerpo de la petición vacío o demasiado grande."})
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError
         except (ValueError, UnicodeDecodeError):
+            logger.warning("[%s] %s rechazado: petición no es un objeto JSON", req, path)
             return self._json(400, {"error": "Petición inválida."})
 
+        logger.info("[%s] %s recibido", req, path)
         try:
-            self._json(200, handler(payload))
+            result = handler(payload)
+            logger.info("[%s] %s correcto", req, path)
+            self._json(200, result)
         except QaArtifactError as exc:
+            logger.warning("[%s] %s rechazado por validacion: %s", req, path, exc)
             self._json(422, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001 - barrera final; el cliente recibe el detalle
+            logger.exception("[%s] %s fallo inesperado", req, path)
             self._json(500, {"error": f"Error inesperado: {exc}"})
 
 
@@ -212,6 +228,7 @@ def main() -> None:
 
     server = _bind(args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
+    logger.info("Servidor web iniciado en %s", url)
     print(f"Generador de Artefactos QA en {url}\nCtrl+C o el botón 'Cerrar' para terminar.")
     if not args.no_browser:
         threading.Timer(0.4, webbrowser.open, args=(url,)).start()
@@ -221,6 +238,7 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+        logger.info("Servidor web detenido")
 
 
 if __name__ == "__main__":

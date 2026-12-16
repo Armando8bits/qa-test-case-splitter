@@ -26,6 +26,11 @@ BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR.parent / "output"  # en la raíz del proyecto
 
 
+def _log_result(assignments: List[TesterAssignment], output_dir: Path, modo: str) -> None:
+    reparto = ", ".join(f"{a.tester_name}={len(a.test_cases)}" for a in assignments)
+    logger.info("Artefactos generados (%s) en %s. Reparto: %s", modo, output_dir, reparto)
+
+
 def _print_safe(text: str) -> None:
     """Imprime sin fallar si la consola no soporta algún carácter (acentos, « », ×)."""
     encoding = sys.stdout.encoding or "utf-8"
@@ -98,6 +103,7 @@ def _load_files(state: CliState) -> None:
     state.tester_names = []
     state.assignments = None
     state.artifacts = None
+    logger.info("JSON cargado: %s (%d casos); proto: %s", json_path.name, len(parsed_data.test_cases), proto_path.name)
     print(f"OK: Archivo '{json_path.name}' validado correctamente.")
 
 
@@ -130,13 +136,16 @@ def _configure_testers(state: CliState) -> None:
         resolved = resolve_names(tester_names)
     except InvalidTesterAssignmentError as exc:
         _print_safe(f"ERROR: {exc}")
+        logger.warning("Testers rechazados (%s): %s", ", ".join(tester_names), exc)
         return
     for warning in resolved.warnings:
         _print_safe(f"AVISO: {warning}")
+        logger.warning("Testers: %s", warning)
 
     state.tester_names = resolved.names
     state.assignments = None
     state.artifacts = None
+    logger.info("Testers configurados (%d): %s", len(resolved.names), ", ".join(resolved.names))
     print("OK: Testers configurados.")
 
 
@@ -163,6 +172,7 @@ def _generate_artifacts(state: CliState) -> None:
 
     state.assignments = assignments
     state.artifacts = artifacts
+    _log_result(assignments, OUTPUT_DIR, "interactivo")
     print("OK: Artefactos generados.")
     print(f"Salida: {OUTPUT_DIR}")
 
@@ -198,6 +208,8 @@ def _show_summary(state: CliState) -> None:
 
 
 def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str, output_dir: Path = OUTPUT_DIR) -> int:
+    logger.info("Modo parametros: json=%s proto=%s testers=%s salida=%s",
+                json_path_text, proto_path_text, testers_csv, output_dir)
     state = CliState()
     json_path = Path(json_path_text)
     proto_path = Path(proto_path_text)
@@ -233,9 +245,11 @@ def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str,
         resolved = resolve_names(tester_names)
     except InvalidTesterAssignmentError as exc:
         _print_safe(f"ERROR: {exc}")
+        logger.warning("Testers rechazados (%s): %s", testers_csv, exc)
         return 1
     for warning in resolved.warnings:
         _print_safe(f"AVISO: {warning}")
+        logger.warning("Testers: %s", warning)
     state.tester_names = resolved.names
 
     try:
@@ -253,6 +267,7 @@ def _run_batch_mode(json_path_text: str, proto_path_text: str, testers_csv: str,
 
     state.assignments = assignments
     state.artifacts = artifacts
+    _log_result(state.assignments, output_dir, "parametros")
     print("OK: Artefactos generados en modo no interactivo.")
     print(f"Salida: {output_dir}")
     _show_summary(state)
@@ -281,6 +296,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
+    logger.info("Inicio CLI: %s", " ".join(sys.argv[1:]) or "modo interactivo")
     if args.json_path or args.proto_path or args.testers_csv:
         if not (args.json_path and args.proto_path and args.testers_csv):
             parser.error("Para modo no interactivo debes indicar --json, --proto y --testers.")
@@ -302,10 +318,15 @@ def main() -> None:
             _show_summary(state)
         elif option == "5":
             print("Saliendo...")
+            logger.info("Sesion interactiva finalizada por el usuario")
             return
         else:
             print("Opcion invalida. Intenta nuevamente.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:  # error no controlado: queda en el log con su traza antes de salir
+        logger.exception("Error no controlado en el CLI")
+        raise

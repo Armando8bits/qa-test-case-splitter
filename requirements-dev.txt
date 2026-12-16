@@ -1,0 +1,11 @@
+# Dependencias SOLO PARA LAS PRUEBAS (no hacen falta para usar la aplicación).
+#
+# Las pruebas unitarias del CLI y de la web usan solo la librería estándar.
+# Esta dependencia es solo para las pruebas de interfaz en Chrome
+# (web_menu/tests/test_e2e.py). Requiere además Google Chrome instalado.
+# Si falta, esas pruebas se omiten con un aviso; con QA_E2E_OBLIGATORIAS=1 fallan.
+#
+# Instalar:  python -m pip install -r requirements-dev.txt
+# Probado con Playwright 1.66.0.
+
+playwright>=1.66.0

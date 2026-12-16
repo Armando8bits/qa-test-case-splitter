@@ -11,6 +11,14 @@ from pathlib import Path
 from unittest import mock
 
 CLI_DIR = Path(__file__).resolve().parents[1]
+import atexit
+import os
+import shutil
+import tempfile
+if "QA_LOG_FILE" not in os.environ:  # los logs de las pruebas van a una carpeta temporal, no a logs/
+    _log_dir = tempfile.mkdtemp(prefix="qa_tests_")
+    os.environ["QA_LOG_FILE"] = os.path.join(_log_dir, "test.log")
+    atexit.register(shutil.rmtree, _log_dir, True)
 sys.path.insert(0, str(CLI_DIR))
 import main as cli  # noqa: E402
 from qa_cli import ArtifactManager  # noqa: E402

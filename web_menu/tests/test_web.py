@@ -5,6 +5,7 @@ import base64
 import http.client
 import io
 import json
+import re
 import sys
 import threading
 import unittest
@@ -12,6 +13,14 @@ import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import atexit
+import os
+import shutil
+import tempfile
+if "QA_LOG_FILE" not in os.environ:  # los logs de las pruebas van a una carpeta temporal, no a logs/
+    _log_dir = tempfile.mkdtemp(prefix="qa_tests_")
+    os.environ["QA_LOG_FILE"] = os.path.join(_log_dir, "test.log")
+    atexit.register(shutil.rmtree, _log_dir, True)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main as web  # noqa: E402
 from qa_cli import QaArtifactError  # noqa: E402
@@ -168,6 +177,69 @@ class UnexpectedErrorHttpTests(unittest.TestCase):
             data = json.loads(resp.read().decode("utf-8"))
         self.assertEqual(resp.status, 500)
         self.assertIn("fallo interno", data["error"])
+
+
+def log_text() -> str:
+    path = Path(os.environ["QA_LOG_FILE"])
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+class WebLogTests(unittest.TestCase):
+    """Cada petición deja rastro en el log: recibida, y después correcta, rechazada o fallida con traza."""
+
+    def setUp(self):
+        self.server = web._Server(("127.0.0.1", 0), web.Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+
+    def post(self, path, body):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", path, body=json.dumps(body).encode("utf-8"),
+                     headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{self.port}"})
+        resp = conn.getresponse()
+        return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_successful_request_logs_received_then_correct(self):
+        before = len(log_text())
+        status, _ = self.post("/api/validate", payload(testers=["LogWeb1", "LogWeb2"]))
+        self.assertEqual(status, 200)
+        new = log_text()[before:]
+        self.assertIn("/api/validate recibido", new)
+        self.assertIn("/api/validate correcto", new)
+        self.assertLess(new.index("recibido"), new.index("correcto"))
+
+    def test_validation_rejection_logs_warning_with_reason(self):
+        before = len(log_text())
+        status, _ = self.post("/api/validate", payload(testers=["SoloUno"]))
+        self.assertEqual(status, 422)
+        new = log_text()[before:]
+        self.assertIn("WARNING", new)
+        self.assertIn("/api/validate rechazado por validacion", new)
+        self.assertIn("al menos 2 testers", new)
+
+    def test_unexpected_error_logs_traceback_with_request_id(self):
+        import unittest.mock as mock
+        before = len(log_text())
+        with mock.patch.object(web, "api_parse", side_effect=RuntimeError("fallo interno")):
+            status, data = self.post("/api/parse", payload())
+        self.assertEqual(status, 500)
+        new = log_text()[before:]
+        self.assertIn("ERROR", new)
+        self.assertIn("/api/parse fallo inesperado", new)
+        self.assertIn("Traceback", new)
+        self.assertIn("RuntimeError: fallo interno", new)
+        # el identificador de la petición aparece en el recibido y en el fallo
+        req_id = re.search(r"\[([0-9a-f]{6})\] /api/parse recibido", new).group(1)
+        self.assertIn(f"[{req_id}] /api/parse fallo inesperado", new)
+
+    def test_malformed_body_is_logged(self):
+        before = len(log_text())
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", "/api/parse", body=b"no es json",
+                     headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(conn.getresponse().status, 400)
+        self.assertIn("no es un objeto JSON", log_text()[before:])
 
 
 class HttpServerTests(unittest.TestCase):
