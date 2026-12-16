@@ -131,6 +131,45 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(set(Path.cwd().iterdir()), before)
 
 
+class ErrorPathTests(unittest.TestCase):
+    def test_testers_must_be_a_list(self):
+        for bad in ("Ana,Beto", 5, {"a": 1}):
+            doc = {"json_text": make_doc(), "proto_name": "x.proto", "testers": bad}
+            with self.subTest(bad=bad), self.assertRaises(QaArtifactError):
+                web.api_generate(doc)
+            with self.subTest(bad=bad), self.assertRaises(QaArtifactError):
+                web.api_validate(doc)
+
+    def test_missing_fields_rejected_by_generate_and_validate(self):
+        for fn in (web.api_generate, web.api_validate):
+            with self.subTest(fn=fn.__name__), self.assertRaises(QaArtifactError):
+                fn({"json_text": make_doc(), "testers": ["Ana", "Beto"]})  # sin proto_name
+
+    def test_non_string_tester_names_are_coerced_not_crashing(self):
+        r = web.api_validate(payload(testers=[1, 2]))
+        self.assertEqual(r["warnings"], [])
+
+
+class UnexpectedErrorHttpTests(unittest.TestCase):
+    """Un fallo interno no esperado debe responder 500 con el detalle, no cerrar el servidor."""
+
+    def test_internal_exception_returns_500(self):
+        import unittest.mock as mock
+        server = web._Server(("127.0.0.1", 0), web.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close()))
+        port = server.server_address[1]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        body = json.dumps(payload()).encode("utf-8")
+        with mock.patch.object(web, "api_parse", side_effect=RuntimeError("fallo interno")):
+            conn.request("POST", "/api/parse", body=body,
+                         headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"})
+            resp = conn.getresponse()
+            data = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(resp.status, 500)
+        self.assertIn("fallo interno", data["error"])
+
+
 class HttpServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

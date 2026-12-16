@@ -13,3 +13,7 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Archivos de entrada de datos (no son del proyecto)
+*.json
+*.proto

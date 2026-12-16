@@ -7,8 +7,8 @@ Ejecutar:  python -m unittest discover -s web_menu/tests -v
 """
 from __future__ import annotations
 
-import io
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -20,10 +20,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main as web  # noqa: E402
 
+
+def _omitir(motivo: str):
+    """Omite las pruebas de Chrome con un aviso visible; con QA_E2E_OBLIGATORIAS=1 fallan en su lugar."""
+    if os.environ.get("QA_E2E_OBLIGATORIAS") == "1":
+        raise RuntimeError(f"Pruebas de Chrome obligatorias y no ejecutables: {motivo}")
+    print(f"\nAVISO: pruebas de interfaz en Chrome OMITIDAS: {motivo}", file=sys.stderr)
+    raise unittest.SkipTest(motivo)
+
+
 try:
     from playwright.sync_api import expect, sync_playwright
 except ImportError as exc:  # pragma: no cover - depende del entorno
-    raise unittest.SkipTest(f"Playwright no instalado: {exc}")
+    _omitir(f"Playwright no instalado ({exc}). Instala con: pip install playwright")
 
 TMP = tempfile.TemporaryDirectory()
 JSON_PATH = Path(TMP.name) / "casos.json"
@@ -47,7 +56,7 @@ def setUpModule():
         _pw = sync_playwright().start()
         _browser = _pw.chromium.launch(channel="chrome", headless=True)
     except Exception as exc:  # Chrome no instalado, etc.
-        raise unittest.SkipTest(f"No se pudo abrir Chrome: {exc}")
+        _omitir(f"no se pudo abrir Chrome ({exc.__class__.__name__})")
 
 
 def tearDownModule():
